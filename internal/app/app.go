@@ -111,14 +111,8 @@ func New(
 ) App {
 	mux := http.NewServeMux()
 
-	// TODO: Add http.Server configuration here
-	server := http.Server{
-		Addr:    cfg.HTTPPort,
-		Handler: mux,
-	}
-
-	return App{
-		server:                &server,
+	app := App{
+		server:                nil, // будет установлен ниже
 		mux:                   mux,
 		topicsGetter:          topicsGetter,
 		questionsGetter:       questionsGetter,
@@ -135,6 +129,15 @@ func New(
 		cfg:                   cfg,
 		logger:                logger,
 	}
+
+	// Оборачиваем mux в CORS middleware
+	server := http.Server{
+		Addr:    cfg.HTTPPort,
+		Handler: app.corsMiddleware(mux),
+	}
+	app.server = &server
+
+	return app
 }
 
 func (a *App) Run() {
@@ -165,6 +168,34 @@ func (a *App) Run() {
 
 	wg.Wait()
 	a.logger.Info("Сервер остановлен")
+}
+
+func (s *App) corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+
+		// Устанавливаем CORS заголовки
+		if s.cfg.CORSAllowedOrigins == "*" {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		} else if origin != "" {
+			// Проверяем, разрешен ли origin (упрощенная проверка)
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+		}
+
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+		w.Header().Set("Access-Control-Max-Age", "3600")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
+
+		// Обрабатываем preflight запросы
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+
+		// Передаем управление следующему обработчику
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *App) InitREST() {

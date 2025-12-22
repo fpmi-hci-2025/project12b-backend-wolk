@@ -26,10 +26,13 @@ const (
 	minioUseSSL        = "MINIO_USE_SSL"
 	minioImagesBucket  = "MINIO_IMAGES_BUCKET"
 	minioAnswersBucket = "MINIO_ANSWERS_BUCKET"
+
+	corsAllowedOrigins = "CORS_ALLOWED_ORIGINS" // comma-separated origins
 )
 
 type Config struct {
-	HTTPPort string
+	HTTPPort           string
+	CORSAllowedOrigins string
 
 	Postgres *DB
 	Deepgram *ExternalAPI
@@ -39,6 +42,12 @@ type Config struct {
 
 func New() Config {
 	HTTPPort := os.Getenv(httpPortKey)
+	corsOrigins := os.Getenv(corsAllowedOrigins)
+
+	// По умолчанию разрешаем все origins, если не указано иное
+	if corsOrigins == "" {
+		corsOrigins = "*"
+	}
 
 	Deepgram := ExternalAPI{
 		APIKey: os.Getenv(deepgramAPIKey),
@@ -70,7 +79,8 @@ func New() Config {
 	}
 
 	return Config{
-		HTTPPort: HTTPPort,
+		HTTPPort:           HTTPPort,
+		CORSAllowedOrigins: corsOrigins,
 
 		Deepgram: &Deepgram,
 		Gemini:   &Gemini,
